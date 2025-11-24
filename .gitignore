@@ -1,0 +1,13 @@
+# Java
+target/
+*.class
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# IDE settings (Optional but good practice)
+.idea/
+.vscode/
+*.DS_Store
