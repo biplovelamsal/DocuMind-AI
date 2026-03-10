@@ -1,13 +1,46 @@
-# Java
-target/
-*.class
-
 # Python
-venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.pyo
+*.pyd
 
-# IDE settings (Optional but good practice)
-.idea/
+# Virtual environments
+venv/
+.venv/
+env/
+server/venv/
+
+# Environment / secrets
+.env
+.env.*
+*.key
+*.pem
+
+# OS / editor
+.DS_Store
 .vscode/
-*.DS_Store
+.idea/
+
+# Logs
+*.log
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.next/
+
+# Python build artifacts
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Local databases / vector stores / uploads
+chroma_db/
+faiss_index/
+vectorstore/
+uploads/
+data/
+
+# Jupyter
+.ipynb_checkpoints/
