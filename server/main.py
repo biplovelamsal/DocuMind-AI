@@ -1,5 +1,4 @@
 import strawberry
-import ollama
 import time
 import fitz  # PyMuPDF
 import os
@@ -12,6 +11,8 @@ from strawberry.permission import BasePermission
 from strawberry.types import Info
 from typing import Any
 
+from groq import Groq  # The new Brain!
+
 from auth import (
     verify_password,
     create_access_token,
@@ -20,6 +21,10 @@ from auth import (
     Role,
 )
 from users import get_user, create_user
+
+# Initialize the Groq client
+# (Replace with your actual key from console.groq.com)
+client = Groq(api_key="YOUR_ACTUAL_GROQ_API_KEY")
 
 # --- CONFIGURATION ---
 UPLOAD_DIR = "data"
@@ -92,11 +97,23 @@ class Mutation:
         {text}
         """
         try:
-            response = ollama.chat(model='llama3:8b', messages=[
-                {'role': 'system', 'content': 'You are DocuMind AI, a document expert.'},
-                {'role': 'user', 'content': prompt},
-            ])
-            ai_text = response['message']['content']
+            # --- NEW GROQ INFERENCE LOGIC ---
+            chat_completion = client.chat.completions.create(
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are DocuMind AI, a secure document expert."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt,
+                    }
+                ],
+                model="llama3-8b-8192", 
+            )
+            ai_text = chat_completion.choices[0].message.content
+            # --------------------------------
+            
         except Exception as e:
             ai_text = f"AI Error: {str(e)}"
 
