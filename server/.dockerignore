@@ -1,0 +1,6 @@
+__pycache__
+.env
+data/
+*.pdf
+.expo/
+node_modules/

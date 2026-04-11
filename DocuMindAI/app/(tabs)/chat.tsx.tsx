@@ -1,17 +1,22 @@
 import { useMutation } from '@apollo/client/react';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
+import * as SecureStore from 'expo-secure-store'; // <--- CRITICAL IMPORT ADDED
 import React, { useState } from 'react';
 import {
   Alert,
-  FlatList, KeyboardAvoidingView, Platform, SafeAreaView,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
   StyleSheet,
-  Text, TextInput, TouchableOpacity,
+  Text,
+  TextInput,
+  TouchableOpacity,
   View
 } from 'react-native';
 import { SEND_MESSAGE } from '../../src/graphql/queries';
 
-// Define the shape of our chat data
 interface ChatData {
   chat: { id: string; text: string; sender: string; };
 }
@@ -25,10 +30,15 @@ export default function ChatScreen() {
   const [sendMessageToApi] = useMutation<ChatData>(SEND_MESSAGE, {
     onCompleted: (data) => {
       setMessages((prev) => [...prev, { id: data.chat.id, text: data.chat.text, sender: 'ai' }]);
+    },
+    onError: (error) => {
+      // If the Chat also fails with "Authentication Required", 
+      // check your src/graphql/client.ts for the JWT interceptor!
+      Alert.alert("Chat Error", error.message);
     }
   });
 
-  // --- NEW: UPLOAD LOGIC ---
+  // --- SECURE UPLOAD LOGIC ---
   const pickAndUploadDocument = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -37,8 +47,17 @@ export default function ChatScreen() {
 
       if (!result.canceled) {
         setUploading(true);
-        const file = result.assets[0];
+        
+        // 1. Get the latest token from the vault
+        const storedToken = await SecureStore.getItemAsync('userToken');
+        
+        if (!storedToken) {
+          Alert.alert("Session Expired", "Please log in again.");
+          setUploading(false);
+          return;
+        }
 
+        const file = result.assets[0];
         const formData = new FormData();
         // @ts-ignore
         formData.append('file', {
@@ -47,23 +66,30 @@ export default function ChatScreen() {
           type: 'application/pdf',
         });
 
-        // UPDATE THIS IP TO YOUR COMPUTER'S IP
-        const response = await fetch('http://192.168.1.199:4000/upload', {
+        // 2. Point to your Mac's IP (Make sure it's 192.168.1.126)
+        const response = await fetch('http://YOUR_IP_ADDRESS:4000/upload', {
           method: 'POST',
           body: formData,
-          headers: { 'Content-Type': 'multipart/form-data' },
+          headers: { 
+            'Authorization': `Bearer ${storedToken}` 
+          },
         });
 
         const data = await response.json();
-        if (data.status === 'success') {
+        
+        if (response.ok && data.status === 'success') {
           setCurrentFile(file.name);
-          Alert.alert("Success", "Document uploaded and processed!");
+          Alert.alert("Success", "Document uploaded securely!");
+        } else {
+          // This captures the 401 Unauthorized from FastAPI
+          Alert.alert("Upload Failed", data.detail || "Your session may have expired.");
         }
         setUploading(false);
       }
     } catch (err) {
       setUploading(false);
-      Alert.alert("Error", "Failed to upload document");
+      console.error(err);
+      Alert.alert("Network Error", "Could not connect to the Mac server.");
     }
   };
 
@@ -85,7 +111,6 @@ export default function ChatScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* HEADER WITH UPLOAD BUTTON */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <Text style={styles.headerTitle}>DocuMind AI</Text>
@@ -106,11 +131,20 @@ export default function ChatScreen() {
         data={messages} 
         renderItem={renderMessage} 
         contentContainerStyle={styles.listContent} 
+        keyExtractor={(item) => item.id}
       />
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={90}>
+      <KeyboardAvoidingView 
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+      >
         <View style={styles.inputRow}>
-          <TextInput style={styles.input} value={text} onChangeText={setText} placeholder="Ask about the PDF..." />
+          <TextInput 
+            style={styles.input} 
+            value={text} 
+            onChangeText={setText} 
+            placeholder="Ask about the PDF..." 
+          />
           <TouchableOpacity onPress={sendMessage} style={styles.sendBtn}>
             <Ionicons name="send" size={24} color="#007AFF" />
           </TouchableOpacity>
@@ -135,7 +169,7 @@ const styles = StyleSheet.create({
   aiBubble: { alignSelf: 'flex-start', backgroundColor: '#E5E5EA' },
   userText: { color: '#fff' },
   aiText: { color: '#000' },
-  inputRow: { flexDirection: 'row', padding: 16, backgroundColor: '#fff', alignItems: 'center' },
+  inputRow: { flexDirection: 'row', padding: 16, backgroundColor: '#fff', alignItems: 'center', paddingBottom: Platform.OS === 'ios' ? 30 : 16 },
   input: { flex: 1, backgroundColor: '#F0F0F0', borderRadius: 20, paddingHorizontal: 15, height: 40, marginRight: 10 },
   sendBtn: { padding: 4 }
 });

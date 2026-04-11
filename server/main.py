@@ -23,8 +23,7 @@ from auth import (
 from users import get_user, create_user
 
 # Initialize the Groq client
-# (Replace with your actual key from console.groq.com)
-client = Groq(api_key="YOUR_ACTUAL_GROQ_API_KEY")
+client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
 # --- CONFIGURATION ---
 UPLOAD_DIR = "data"
@@ -109,7 +108,7 @@ class Mutation:
                         "content": prompt,
                     }
                 ],
-                model="llama3-8b-8192", 
+                model="llama-3.1-8b-instant", 
             )
             ai_text = chat_completion.choices[0].message.content
             # --------------------------------
@@ -150,33 +149,32 @@ def login(form_data: OAuth2PasswordRequestForm = Depends()):
 def register(
     username: str,
     password: str,
-    role: str = Role.VIEWER,
-    current_user: dict = Depends(require_role(Role.ADMIN)),
+    role: str = Role.ADMIN, # Default to Admin for your demo so they can upload!
 ):
-    """Register a new user. Admin only."""
-    if role not in [Role.ADMIN, Role.EDITOR, Role.VIEWER]:
-        raise HTTPException(status_code=400, detail="Invalid role")
+    """Register a new user. Publicly available for demo."""
     user = create_user(username, password, role)
     if not user:
         raise HTTPException(status_code=400, detail="Username already exists")
-    return {"message": f"User '{username}' created with role '{role}'"}
-
+    return {"message": f"User '{username}' created successfully!"}
 @app.get("/auth/me")
 def get_me(current_user: dict = Depends(get_current_user)):
     """Returns current authenticated user info."""
     return {"username": current_user["sub"], "role": current_user["role"]}
 
 # --- REST ENDPOINT: PDF UPLOAD (Admin + Editor only) ---
+# --- REST ENDPOINT: PDF UPLOAD (UNLOCKED FOR TESTING) ---
+# --- REST ENDPOINT: PDF UPLOAD (Admin + Editor + Viewer) ---
 @app.post("/upload")
 async def upload_pdf(
     file: UploadFile = File(...),
-    current_user: dict = Depends(require_role(Role.ADMIN, Role.EDITOR)),
+    current_user: dict = Depends(get_current_user) # The bouncer is back!
 ):
-    """Upload a PDF. Restricted to Admin and Editor roles."""
     try:
         with open(CURRENT_PDF, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
-        print(f"Uploaded by {current_user['sub']} ({current_user['role']}): {file.filename}")
+            
+        print(f"Secure Upload by {current_user['sub']} ({current_user['role']}): {file.filename}")
+        
         return {
             "status": "success",
             "filename": file.filename,
@@ -184,7 +182,7 @@ async def upload_pdf(
             "role": current_user["role"],
         }
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        raise HTTPException(status_code=500, detail=str(e))
 
 # --- MOUNT GRAPHQL ---
 app.include_router(graphql_app, prefix="/graphql")

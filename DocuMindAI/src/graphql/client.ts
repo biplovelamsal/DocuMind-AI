@@ -1,18 +1,30 @@
-import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
+import { ApolloClient, createHttpLink, InMemoryCache } from '@apollo/client';
+import { setContext } from '@apollo/client/link/context';
+import * as SecureStore from 'expo-secure-store'; // Recommended for tokens
 
-// 1. THE CONNECTION
-// We are pointing to where the Python server WILL be.
-// Note: 'localhost' works for iOS Simulator. 
-// For Android Emulator, use 'http://10.0.2.2:4000/graphql'
-// For Physical Device, you will need your computer's LAN IP (e.g., 192.168.1.X)
-const httpLink = new HttpLink({
-  uri: 'http://192.168.1.199:4000/graphql', 
+// 1. The standard link to your Mac
+const httpLink = createHttpLink({
+  uri: 'http://192.168.179:4000/graphql', 
 });
 
-// 2. THE CLIENT
+// 2. The "Auth Interceptor"
+const authLink = setContext(async (_, { headers }) => {
+  // Pull the token from storage (make sure this matches how you save it at login)
+  const token = await SecureStore.getItemAsync('userToken');
+  
+  return {
+    headers: {
+      ...headers,
+      authorization: token ? `Bearer ${token}` : "",
+    }
+  }
+});
+
+// 3. The Combined Client
 const client = new ApolloClient({
-  link: httpLink,
-  cache: new InMemoryCache(), // This saves data so the app feels fast
+  // We chain them: Auth check first, then send the request
+  link: authLink.concat(httpLink),
+  cache: new InMemoryCache(),
 });
 
 export default client;
